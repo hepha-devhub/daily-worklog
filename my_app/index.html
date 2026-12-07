@@ -6,50 +6,61 @@
 <title>나의 하루 업무 대시보드</title>
 <style>
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1f2328; --muted: #6b7280; --line: #e5e7eb;
-    --chat: #7c5cff; --commit: #10a37f; --feat: #2563eb; --fix: #dc2626; --docs: #d97706; --refactor: #7c3aed; --test: #0891b2;
+    color-scheme: light dark;
+    --bg: light-dark(#f6f7f9, #111318); --card: light-dark(#ffffff, #1a1d24); --text: light-dark(#1f2328, #e6e8eb);
+    --muted: light-dark(#6b7280, #9aa3af); --line: light-dark(#e5e7eb, #2a2f3a);
+    --chat: #7c5cff; --commit: #10a37f; --feat: #2563eb; --fix: #dc2626; --docs: #d97706; --refactor: #7c3aed; --test: #0891b2; --etc: #6b7280;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111318; --card: #1a1d24; --text: #e6e8eb; --muted: #9aa3af; --line: #2a2f3a; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
+  :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); overflow-x: clip; }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 24px; }
-  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
   h1 { font-size: 22px; margin: 0; }
   h2 { font-size: 16px; margin: 0 0 12px; }
   .sub { color: var(--muted); font-size: 13px; }
-  select { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  select, button { min-height: 40px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; }
+  button.primary { background: var(--chat); color: #fff; border-color: var(--chat); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--chat); outline-offset: 2px; }
+  .status { font-size: 13px; padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; background: color-mix(in srgb, var(--chat) 10%, transparent); }
+  .status.err { background: color-mix(in srgb, var(--fix) 12%, transparent); }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .label { color: var(--muted); font-size: 13px; }
   .kpi .value { font-size: 26px; font-weight: 700; margin-top: 4px; }
-  .kpi .value.small { font-size: 18px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .kpi .value.small { font-size: 18px; overflow-wrap: anywhere; }
+  .summary { margin-bottom: 16px; }
+  .summary-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .summary-body { white-space: pre-wrap; font-size: 15px; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
   .timeline { list-style: none; margin: 0; padding: 0; }
-  .timeline li { display: grid; grid-template-columns: 56px 14px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); align-items: start; }
+  .timeline li { display: grid; grid-template-columns: 56px 14px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); align-items: start; }
   .timeline li:last-child { border-bottom: 0; }
-  .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; white-space: nowrap; }
   .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
   .dot.chat { background: var(--chat); } .dot.commit { background: var(--commit); }
-  .title { font-size: 14px; }
-  .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--chat) 15%, transparent); color: var(--chat); margin-right: 4px; }
-  .type { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: #fff; margin-right: 6px; }
+  .title { font-size: 14px; overflow-wrap: anywhere; }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--chat) 15%, transparent); color: var(--chat); margin-right: 4px; }
+  .type { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: #fff; margin-right: 6px; }
   .group { margin-bottom: 14px; }
   .group-h { display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
   .item { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--line) 35%, transparent); margin-bottom: 6px; }
   .bars { margin-bottom: 14px; }
-  .bar-row { display: grid; grid-template-columns: 70px 1fr 28px; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 4px; }
+  .bar-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 28px; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 4px; }
   .bar { height: 8px; border-radius: 4px; }
-  .hash { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .hash { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--muted); }
   .add { color: var(--commit); } .del { color: var(--fix); }
-  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
   .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
   .legend .l-chat::before { background: var(--chat); } .legend .l-commit::before { background: var(--commit); }
   .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
-  .notice { font-size: 12px; color: var(--muted); margin-top: 20px; text-align: center; }
-  @media (max-width: 800px) { .kpis { grid-template-columns: repeat(2, 1fr); } .grid { grid-template-columns: 1fr; } }
+  details { margin-top: 20px; font-size: 14px; }
+  details pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 13px; }
+  .notice { font-size: 13px; color: var(--muted); margin-top: 16px; text-align: center; }
+  @media (max-width: 800px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -57,12 +68,18 @@
   <header>
     <div>
       <h1>나의 하루 업무 대시보드</h1>
-      <div class="sub">Claude 대화 기록과 git 커밋 기록으로 정리한 하루</div>
+      <div class="sub">Claude Code 대화 기록과 git 커밋 기록으로 정리한 하루</div>
     </div>
-    <select id="dateSel" aria-label="날짜 선택"></select>
+    <div class="controls">
+      <select id="personSel" aria-label="사람 선택"></select>
+      <select id="dateSel" aria-label="날짜 선택"></select>
+      <button id="uploadBtn" class="primary" hidden>내 기록 올리기</button>
+      <input type="file" id="fileIn" accept=".json,application/json" hidden>
+    </div>
   </header>
 
-  <!-- 1. 상단 요약 카드 -->
+  <div class="status" id="status">불러오는 중…</div>
+
   <section class="kpis">
     <div class="card kpi"><div class="label">Claude 대화</div><div class="value" id="kChats">0</div></div>
     <div class="card kpi"><div class="label">git 커밋</div><div class="value" id="kCommits">0</div></div>
@@ -70,9 +87,16 @@
     <div class="card kpi"><div class="label">가장 많이 다룬 주제</div><div class="value small" id="kTopic">-</div></div>
   </section>
 
-  <!-- 2. 통합 타임라인 -->
+  <section class="card summary">
+    <div class="summary-h">
+      <h2 style="margin:0">오늘 한 일 요약</h2>
+      <button id="sumBtn" hidden>AI로 요약하기</button>
+    </div>
+    <div class="summary-body" id="sumBody"></div>
+  </section>
+
   <section class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <h2 style="margin:0">타임라인</h2>
       <div class="legend"><span class="l-chat">Claude 대화</span><span class="l-commit">git 커밋</span></div>
     </div>
@@ -80,74 +104,122 @@
   </section>
 
   <section class="grid">
-    <!-- 3. Claude 대화 패널 -->
-    <div class="card">
-      <h2>Claude 대화 (주제별)</h2>
-      <div id="chatPanel"></div>
-    </div>
-    <!-- 4. Git 커밋 패널 -->
-    <div class="card">
-      <h2>git 커밋 (유형별 · 저장소별)</h2>
-      <div class="bars" id="typeBars"></div>
-      <div id="commitPanel"></div>
-    </div>
+    <div class="card"><h2>Claude 대화 (주제별)</h2><div id="chatPanel"></div></div>
+    <div class="card"><h2>git 커밋 (유형별 · 저장소별)</h2><div class="bars" id="typeBars"></div><div id="commitPanel"></div></div>
   </section>
 
-  <div class="notice">※ 지금 보이는 데이터는 모두 더미데이터입니다.</div>
+  <details>
+    <summary>내 기록을 올리는 방법</summary>
+    <p>1. 수집 스크립트(<code>collector/collect.py</code>)를 내 PC에서 실행합니다. Python 3.8 이상이 필요하고, 추가로 설치할 패키지는 없습니다.</p>
+    <pre>python collect.py --days 7 --repos C:\work\repo1,C:\work\repo2</pre>
+    <p>2. 만들어진 <code>daily-log.json</code>을 열어 공유해도 되는 내용인지 확인합니다. 대화는 세션 제목과 프롬프트 수만 담기고 원문은 담기지 않습니다.</p>
+    <p>3. 위의 <b>내 기록 올리기</b> 버튼으로 파일을 올립니다. 올린 기록은 이 페이지를 볼 수 있는 팀원 모두가 볼 수 있습니다. 같은 날짜는 새 파일 내용으로 바뀝니다.</p>
+  </details>
+  <div class="notice" id="notice"></div>
 </div>
 
 <script>
-/* =========================================================
- * 더미데이터: 나중에 실제 데이터로 바꿀 때 이 부분만 교체
- * - chats: claude.ai 데이터 내보내기(conversations.json)를 변환해 넣기
- * - commits: git log 결과를 JSON으로 변환해 넣기
- * ========================================================= */
-const chats = [
-  { date: "2026-12-07", time: "09:05", title: "대시보드 기능 가능성 검토", topic: "기획", summary: "Claude 대화·git 커밋 기반 업무 정리 대시보드의 구성과 데이터 연결 방식을 검토함" },
-  { date: "2026-12-07", time: "09:40", title: "HTML 단일 파일 구조 설계", topic: "프론트엔드", summary: "빌드 없이 Artifact로 공유할 수 있도록 단일 HTML 구조로 결정" },
-  { date: "2026-12-07", time: "11:10", title: "타임라인 정렬 로직 질문", topic: "프론트엔드", summary: "대화와 커밋을 시간순으로 합쳐 정렬하는 방법 정리" },
-  { date: "2026-12-07", time: "13:30", title: "git log 포맷 옵션 정리", topic: "Git", summary: "--pretty=format과 --numstat으로 JSON 변환에 필요한 필드 추출" },
-  { date: "2026-12-07", time: "15:20", title: "다크 모드 색상 대비 확인", topic: "디자인", summary: "prefers-color-scheme으로 다크 모드 대응, 대비 기준 확인" },
-  { date: "2026-12-07", time: "16:45", title: "팀 공유 시 개인정보 주의점", topic: "기획", summary: "원문 대신 요약만 공유하는 방향으로 결정" },
-  { date: "2026-12-06", time: "10:00", title: "API 에러 처리 패턴", topic: "백엔드", summary: "재시도와 타임아웃 처리 패턴 정리" },
-  { date: "2026-12-06", time: "14:15", title: "테스트 코드 작성 도움", topic: "테스트", summary: "유틸 함수 단위 테스트 케이스 작성" },
-  { date: "2026-12-06", time: "17:30", title: "PR 설명 초안 작성", topic: "Git", summary: "변경 요약과 테스트 방법을 담은 PR 설명 작성" },
-  { date: "2026-12-05", time: "09:30", title: "주간 회의 안건 정리", topic: "기획", summary: "이번 주 진행 상황과 이슈를 안건으로 정리" },
-  { date: "2026-12-05", time: "13:00", title: "SQL 쿼리 최적화", topic: "백엔드", summary: "인덱스 추가로 조회 쿼리 속도 개선 방안 검토" },
-];
+{
+/* ---------- 더미데이터: 저장된 기록이 없을 때 보여주는 예시 ---------- */
+const DEMO = {
+  "2026-12-07": {
+    chats: [
+      { time: "09:05", title: "대시보드 기능 가능성 검토", topic: "기획", prompts: 4 },
+      { time: "09:40", title: "HTML 단일 파일 구조 설계", topic: "프론트엔드", prompts: 6 },
+      { time: "11:10", title: "타임라인 정렬 로직 질문", topic: "프론트엔드", prompts: 3 },
+      { time: "13:30", title: "git log 포맷 옵션 정리", topic: "Git", prompts: 5 },
+      { time: "16:45", title: "팀 공유 시 개인정보 주의점", topic: "기획", prompts: 2 },
+    ],
+    commits: [
+      { time: "10:20", hash: "a1c3f9e", repo: "my_app", type: "feat", message: "대시보드 기본 레이아웃 추가", add: 182, del: 0 },
+      { time: "11:45", hash: "b7d21a0", repo: "my_app", type: "feat", message: "통합 타임라인 렌더링 구현", add: 64, del: 8 },
+      { time: "14:05", hash: "c90e4b2", repo: "my_app", type: "fix", message: "같은 시간대 항목 정렬 오류 수정", add: 6, del: 3 },
+      { time: "17:10", hash: "e2b6c55", repo: "team-docs", type: "docs", message: "대시보드 사용법 README 작성", add: 48, del: 2 },
+    ],
+    summary: "대시보드의 기능과 구조를 검토한 뒤 기본 레이아웃과 타임라인을 구현했다. 정렬 오류를 고치고 사용법 문서를 작성했다.",
+  },
+  "2026-12-06": {
+    chats: [
+      { time: "10:00", title: "API 에러 처리 패턴", topic: "백엔드", prompts: 7 },
+      { time: "14:15", title: "테스트 코드 작성 도움", topic: "테스트", prompts: 4 },
+    ],
+    commits: [
+      { time: "11:30", hash: "f13a9d4", repo: "api-server", type: "fix", message: "타임아웃 시 재시도 로직 수정", add: 22, del: 9 },
+      { time: "15:00", hash: "0a7c3e1", repo: "api-server", type: "test", message: "유틸 함수 단위 테스트 추가", add: 96, del: 0 },
+    ],
+  },
+};
 
-const commits = [
-  { date: "2026-12-07", time: "10:20", hash: "a1c3f9e", repo: "my_app", type: "feat", message: "대시보드 기본 레이아웃 추가", add: 182, del: 0 },
-  { date: "2026-12-07", time: "11:45", hash: "b7d21a0", repo: "my_app", type: "feat", message: "통합 타임라인 렌더링 구현", add: 64, del: 8 },
-  { date: "2026-12-07", time: "14:05", hash: "c90e4b2", repo: "my_app", type: "fix", message: "같은 시간대 항목 정렬 오류 수정", add: 6, del: 3 },
-  { date: "2026-12-07", time: "15:50", hash: "d4f8a17", repo: "my_app", type: "refactor", message: "더미데이터를 별도 블록으로 분리", add: 40, del: 35 },
-  { date: "2026-12-07", time: "17:10", hash: "e2b6c55", repo: "team-docs", type: "docs", message: "대시보드 사용법 README 작성", add: 48, del: 2 },
-  { date: "2026-12-06", time: "11:30", hash: "f13a9d4", repo: "api-server", type: "fix", message: "타임아웃 시 재시도 로직 수정", add: 22, del: 9 },
-  { date: "2026-12-06", time: "15:00", hash: "0a7c3e1", repo: "api-server", type: "test", message: "유틸 함수 단위 테스트 추가", add: 96, del: 0 },
-  { date: "2026-12-06", time: "17:50", hash: "1b8d4f2", repo: "api-server", type: "feat", message: "사용자 조회 API 페이지네이션", add: 71, del: 14 },
-  { date: "2026-12-05", time: "14:20", hash: "2c9e5a3", repo: "api-server", type: "refactor", message: "쿼리 빌더 함수 정리", add: 30, del: 52 },
-];
-
-/* ========================================================= */
-
+/* ---------- 상수·도구 ---------- */
 const TYPE_COLORS = { feat: "var(--feat)", fix: "var(--fix)", docs: "var(--docs)", refactor: "var(--refactor)", test: "var(--test)" };
-const TYPE_LABELS = { feat: "기능", fix: "수정", docs: "문서", refactor: "리팩터", test: "테스트" };
+const TYPE_LABELS = { feat: "기능", fix: "수정", docs: "문서", refactor: "리팩터", test: "테스트", chore: "잡무", style: "스타일", perf: "성능", build: "빌드", ci: "CI", etc: "기타" };
+const MAX_DAYS = 30;
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = v => Number.isFinite(+v) ? +v : 0;
 const groupBy = (arr, key) => arr.reduce((m, x) => ((m[x[key]] ||= []).push(x), m), {});
-const typeBadge = t => `<span class="type" style="background:${TYPE_COLORS[t] || "#6b7280"}">${TYPE_LABELS[t] || t}</span>`;
-
-// 5. 날짜 선택
-const dates = [...new Set([...chats, ...commits].map(x => x.date))].sort().reverse();
+const typeBadge = t => `<span class="type" style="background:${TYPE_COLORS[t] || "var(--etc)"}">${esc(TYPE_LABELS[t] || t)}</span>`;
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
-$("dateSel").innerHTML = dates.map(d => `<option value="${d}">${d} (${WEEK[new Date(d + "T00:00").getDay()]})</option>`).join("");
-$("dateSel").addEventListener("change", e => render(e.target.value));
+const status = (msg, err) => { const s = $("status"); s.textContent = msg; s.className = "status" + (err ? " err" : ""); s.hidden = !msg; };
 
-function render(date) {
-  const c = chats.filter(x => x.date === date);
-  const g = commits.filter(x => x.date === date);
+/* ---------- 상태 ---------- */
+let db = null, user = null, sample = null, myId = null;
+let people = {};            // id -> { days }
+let current = "demo";       // 선택한 사람 id 또는 "demo"
+let curDate = null;
 
-  // 1. 요약 카드
+/* ---------- 데이터 정리 (올린 파일·db 값은 믿지 않고 형태를 다시 맞춤) ---------- */
+function cleanDays(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [date, d] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !d) continue;
+    out[date] = {
+      chats: (Array.isArray(d.chats) ? d.chats : []).slice(0, 200).map(c => ({
+        time: String(c.time || "").slice(0, 5), title: String(c.title || "").slice(0, 120),
+        topic: String(c.topic || "기타").slice(0, 40), prompts: num(c.prompts) })),
+      commits: (Array.isArray(d.commits) ? d.commits : []).slice(0, 300).map(c => ({
+        time: String(c.time || "").slice(0, 5), hash: String(c.hash || "").slice(0, 12), repo: String(c.repo || "").slice(0, 60),
+        type: String(c.type || "etc").slice(0, 12), message: String(c.message || "").slice(0, 200), add: num(c.add), del: num(c.del) })),
+      ...(d.summary ? { summary: String(d.summary).slice(0, 2000) } : {}),
+    };
+  }
+  return out;
+}
+const daysOf = id => id === "demo" ? DEMO : (people[id]?.days || {});
+
+/* ---------- 선택 상자 ---------- */
+async function renderPeople() {
+  const ids = Object.keys(people);
+  const ps = user && ids.length ? await user.profiles(ids) : {};
+  const opts = ids.map(id => [id, id === myId ? `나 (${ps[id]?.name || "나"})` : (ps[id]?.name || "팀원")]);
+  opts.sort((a, b) => (b[0] === myId) - (a[0] === myId) || a[1].localeCompare(b[1]));
+  opts.push(["demo", "예시 (더미데이터)"]);
+  if (!opts.some(o => o[0] === current)) current = opts[0][0];
+  const sel = $("personSel");
+  sel.innerHTML = opts.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
+  sel.value = current;
+  renderDates();
+}
+function renderDates() {
+  const dates = Object.keys(daysOf(current)).sort().reverse();
+  if (!dates.includes(curDate)) curDate = dates[0] || null;
+  $("dateSel").innerHTML = dates.length
+    ? dates.map(d => `<option value="${d}">${d} (${WEEK[new Date(d + "T00:00").getDay()]})</option>`).join("")
+    : `<option value="">기록 없음</option>`;
+  if (curDate) $("dateSel").value = curDate;
+  render();
+}
+$("personSel").addEventListener("change", e => { current = e.target.value; renderDates(); });
+$("dateSel").addEventListener("change", e => { curDate = e.target.value; render(); });
+
+/* ---------- 본문 ---------- */
+function render() {
+  const d = (curDate && daysOf(current)[curDate]) || { chats: [], commits: [] };
+  const c = d.chats, g = d.commits;
+  $("notice").textContent = current === "demo" ? "※ 지금 보이는 데이터는 더미데이터입니다." : "";
+
+  // 요약 카드
   const add = g.reduce((s, x) => s + x.add, 0), del = g.reduce((s, x) => s + x.del, 0);
   const topics = Object.entries(groupBy(c, "topic")).sort((a, b) => b[1].length - a[1].length);
   $("kChats").textContent = c.length;
@@ -155,45 +227,122 @@ function render(date) {
   $("kLines").innerHTML = `<span class="add">+${add}</span> <span class="del">−${del}</span>`;
   $("kTopic").textContent = topics[0] ? `${topics[0][0]} (${topics[0][1].length}건)` : "-";
 
-  // 2. 통합 타임라인
-  const events = [
-    ...c.map(x => ({ ...x, kind: "chat" })),
-    ...g.map(x => ({ ...x, kind: "commit" })),
-  ].sort((a, b) => a.time.localeCompare(b.time) || (a.kind === "chat" ? -1 : 1));
-  $("timeline").innerHTML = events.length ? events.map(e => `
-    <li>
-      <span class="time">${e.time}</span>
-      <span class="dot ${e.kind}"></span>
-      <div>
-        ${e.kind === "chat"
-          ? `<div class="title"><span class="tag">${esc(e.topic)}</span>${esc(e.title)}</div><div class="meta">${esc(e.summary)}</div>`
-          : `<div class="title">${typeBadge(e.type)}${esc(e.message)}</div><div class="meta"><span class="hash">${e.hash}</span> · ${esc(e.repo)} · <span class="add">+${e.add}</span> <span class="del">−${e.del}</span></div>`}
-      </div>
-    </li>`).join("") : `<li class="empty">이 날짜에는 기록이 없습니다.</li>`;
+  // AI 요약
+  $("sumBody").textContent = d.summary || (c.length || g.length ? "아직 요약이 없습니다." : "이 날짜에는 기록이 없습니다.");
+  $("sumBtn").hidden = !(sample && current === myId && (c.length || g.length));
+  $("sumBtn").textContent = d.summary ? "다시 요약하기" : "AI로 요약하기";
 
-  // 3. Claude 대화 패널 (주제별)
+  // 타임라인
+  const chatMeta = x => x.prompts ? `프롬프트 ${x.prompts}회` : "";
+  const events = [...c.map(x => ({ ...x, kind: "chat" })), ...g.map(x => ({ ...x, kind: "commit" }))]
+    .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === "chat" ? -1 : 1));
+  $("timeline").innerHTML = events.length ? events.map(e => `
+    <li><span class="time">${esc(e.time)}</span><span class="dot ${e.kind}"></span><div>
+      ${e.kind === "chat"
+        ? `<div class="title"><span class="tag">${esc(e.topic)}</span>${esc(e.title)}</div><div class="meta">${chatMeta(e)}</div>`
+        : `<div class="title">${typeBadge(e.type)}${esc(e.message)}</div><div class="meta"><span class="hash">${esc(e.hash)}</span> · ${esc(e.repo)} · <span class="add">+${e.add}</span> <span class="del">−${e.del}</span></div>`}
+    </div></li>`).join("") : `<li class="empty">이 날짜에는 기록이 없습니다.</li>`;
+
+  // 대화 패널
   $("chatPanel").innerHTML = topics.length ? topics.map(([topic, items]) => `
-    <div class="group">
-      <div class="group-h"><span class="tag">${esc(topic)}</span><span class="sub">${items.length}건</span></div>
-      ${items.map(x => `<div class="item"><div class="title">${esc(x.title)} <span class="sub">${x.time}</span></div><div class="meta">${esc(x.summary)}</div></div>`).join("")}
+    <div class="group"><div class="group-h"><span class="tag">${esc(topic)}</span><span class="sub">${items.length}건</span></div>
+      ${items.map(x => `<div class="item"><div class="title">${esc(x.title)} <span class="sub">${esc(x.time)}</span></div><div class="meta">${chatMeta(x)}</div></div>`).join("")}
     </div>`).join("") : `<div class="empty">대화 기록이 없습니다.</div>`;
 
-  // 4. Git 커밋 패널 (유형별 막대 + 저장소별 목록)
+  // 커밋 패널
   const byType = Object.entries(groupBy(g, "type")).sort((a, b) => b[1].length - a[1].length);
   const max = Math.max(1, ...byType.map(([, v]) => v.length));
   $("typeBars").innerHTML = byType.map(([t, v]) => `
-    <div class="bar-row"><span>${TYPE_LABELS[t] || t}</span>
-      <div class="bar" style="width:${(v.length / max) * 100}%;background:${TYPE_COLORS[t] || "#6b7280"}"></div>
-      <span>${v.length}</span></div>`).join("");
+    <div class="bar-row"><span>${esc(TYPE_LABELS[t] || t)}</span>
+      <div class="bar" style="width:${(v.length / max) * 100}%;background:${TYPE_COLORS[t] || "var(--etc)"}"></div><span>${v.length}</span></div>`).join("");
   const byRepo = Object.entries(groupBy(g, "repo"));
   $("commitPanel").innerHTML = byRepo.length ? byRepo.map(([repo, items]) => `
-    <div class="group">
-      <div class="group-h"><span>📁 ${esc(repo)}</span><span class="sub">${items.length}건</span></div>
-      ${items.map(x => `<div class="item"><div class="title">${typeBadge(x.type)}${esc(x.message)}</div><div class="meta"><span class="hash">${x.hash}</span> · ${x.time} · <span class="add">+${x.add}</span> <span class="del">−${x.del}</span></div></div>`).join("")}
+    <div class="group"><div class="group-h"><span>${esc(repo)}</span><span class="sub">${items.length}건</span></div>
+      ${items.map(x => `<div class="item"><div class="title">${typeBadge(x.type)}${esc(x.message)}</div><div class="meta"><span class="hash">${esc(x.hash)}</span> · ${esc(x.time)} · <span class="add">+${x.add}</span> <span class="del">−${x.del}</span></div></div>`).join("")}
     </div>`).join("") : `<div class="empty">커밋 기록이 없습니다.</div>`;
 }
 
-render(dates[0]);
+/* ---------- 저장 ---------- */
+let saving = Promise.resolve();
+function saveMine(days) {
+  const keep = Object.keys(days).sort().reverse().slice(0, MAX_DAYS);
+  const trimmed = Object.fromEntries(keep.map(k => [k, days[k]]));
+  people[myId] = { days: trimmed };
+  saving = saving.then(() => db.doc("logs/" + myId).set({ days: trimmed, updatedAt: new Date().toISOString() }));
+  return saving;
+}
+
+/* ---------- 올리기 ---------- */
+$("uploadBtn").addEventListener("click", () => $("fileIn").click());
+$("fileIn").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const json = JSON.parse(await f.text());
+    const incoming = cleanDays(json.days);
+    const n = Object.keys(incoming).length;
+    if (!n) throw new Error("파일에 날짜별 기록이 없습니다. collect.py로 만든 파일인지 확인하세요.");
+    const mine = { ...(people[myId]?.days || {}) };
+    Object.assign(mine, incoming); // 같은 날짜는 새 기록으로 바꿈 (기록이 바뀌었으니 예전 요약도 버림)
+    status("저장하는 중…");
+    await saveMine(mine);
+    current = myId; curDate = Object.keys(incoming).sort().reverse()[0];
+    await renderPeople();
+    status(`${n}일 치 기록을 올렸습니다.`);
+  } catch (err) {
+    status("올리지 못했습니다: " + (err.message || err), true);
+  }
+});
+
+/* ---------- AI 요약 ---------- */
+$("sumBtn").addEventListener("click", async () => {
+  const d = daysOf(myId)[curDate];
+  if (!d || !sample) return;
+  const btn = $("sumBtn"); btn.disabled = true;
+  $("sumBody").textContent = "요약하는 중…";
+  const lines = [
+    ...d.chats.map(c => `- [대화 ${c.time}] (${c.topic}) ${c.title}`),
+    ...d.commits.map(c => `- [커밋 ${c.time}] (${c.repo}, ${c.type}) ${c.message} (+${c.add}/-${c.del})`),
+  ].join("\n");
+  try {
+    const r = await sample(
+      `아래는 한 개발자의 ${curDate} 업무 기록(Claude Code 대화 세션 제목과 git 커밋)이다. ` +
+      `팀원에게 공유할 "오늘 한 일" 요약을 한국어로 써라. 3~5문장, 평서문, 기록에 없는 내용은 지어내지 말 것. 머리말 없이 요약만 출력.\n\n${lines}`,
+      { modelTier: "quick", onText: ({ text }) => { $("sumBody").textContent = text; } });
+    const days = { ...daysOf(myId), [curDate]: { ...d, summary: r.text.trim() } };
+    await saveMine(days);
+    render();
+  } catch (err) {
+    if (err?.code === "not_granted") { sample = null; }
+    $("sumBody").textContent = d.summary || "요약하지 못했습니다. 잠시 후 다시 시도하세요.";
+    render();
+  } finally { btn.disabled = false; }
+});
+
+/* ---------- 시작 ---------- */
+renderPeople();
+(async () => {
+  const timer = setTimeout(() => status("저장소에 연결하지 못해 예시 데이터를 보여줍니다.", true), 10000);
+  [db, user, sample] = await Promise.all([claude.use("db"), claude.use("user"), claude.use("sample")].map(p => p.catch(() => null)));
+  if (!db) { clearTimeout(timer); status("저장소를 쓸 수 없는 환경이라 예시 데이터를 보여줍니다.", true); return; }
+  myId = user ? await user.id() : null;
+  $("uploadBtn").hidden = !myId;
+  let first = true;
+  db.collection("logs").onSnapshot(snap => {
+    clearTimeout(timer);
+    const next = {};
+    for (const doc of snap.docs) next[doc.id] = { days: cleanDays(doc.data()?.days) };
+    people = next;
+    if (first) {
+      first = false;
+      if (myId && people[myId]) current = myId;
+      else if (Object.keys(people).length) current = Object.keys(people)[0];
+      status(Object.keys(people).length ? "" : "아직 올린 기록이 없어 예시 데이터를 보여줍니다. [내 기록 올리기]로 시작하세요.");
+    }
+    renderPeople();
+  }, err => { clearTimeout(timer); status("기록을 불러오지 못했습니다: " + (err?.message || err), true); });
+})();
+}
 </script>
 </body>
 </html>

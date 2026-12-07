@@ -50,12 +50,23 @@ Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일�
 - [ ] 4단계 확인: 브라우저에서 화면, 날짜 전환, 다크 모드를 확인한다
 - [ ] 5단계 공유: Claude Artifact로 올리고 팀원에게 링크를 전달한다
 
-## 7. 다음 단계: 실제 데이터 연결
+## 7. 실제 데이터 연결 (구현됨)
+```
+[각자 PC] collector/collect.py  →  daily-log.json
+     ▼  대시보드의 [내 기록 올리기]
+[Artifact db] logs/{사용자 id} 문서에 최근 30일 저장
+     ▼
+[대시보드] 사람·날짜 선택 → [AI로 요약하기]로 요약 생성·저장
+```
 | 데이터 | 방법 | 주의할 점 |
 |---|---|---|
-| Claude 대화 | claude.ai 설정에서 데이터를 내보내 `conversations.json`을 받는다. 이 파일을 변환하거나 화면에서 직접 올린다 | 대화 기록을 바로 가져오는 공식 API는 없다 |
-| git 커밋 | `git log --pretty=format:... --numstat` 결과를 JSON으로 변환하거나 GitHub API를 쓴다 | Artifact 안에서는 로컬 git을 읽을 수 없다 |
-| 요약 문장 | 처음에는 직접 쓰고, 나중에 Claude API로 자동 요약한다 | - |
+| Claude 대화 | `collect.py`가 `~/.claude/projects/*/*.jsonl`에서 세션 제목, 시각, 프롬프트 수만 뽑는다 | Claude Code 대화만 다룬다. claude.ai 웹 대화는 공식 API가 없어 제외했다 |
+| git 커밋 | `collect.py`가 `git log --numstat`으로 내 이메일의 커밋만 뽑는다 | Artifact 안에서는 로컬 git을 읽을 수 없어 PC에서 수집한다 |
+| 요약 문장 | Artifact의 `sample` 기능으로 Claude가 요약하고 db에 저장한다 | 본인 기록만 요약할 수 있다 |
+
+- 권한: 누구나 모든 기록을 읽을 수 있다. 쓰기는 자기 문서(`logs/{self}`)만 가능하고, 소유자는 모든 문서를 정리할 수 있다.
+- 수집 스크립트: Python 3.8 이상, 표준 라이브러리만 사용한다.
+- 앞으로 할 일: Claude Code 훅이나 예약 작업으로 수집 자동 실행하기
 
 ## 8. 유의사항
 - 공유하면 Artifact를 보는 모든 사람이 내용을 볼 수 있다. 실제 데이터를 넣을 때는 대화 원문을 빼고 **요약만** 넣는다.
