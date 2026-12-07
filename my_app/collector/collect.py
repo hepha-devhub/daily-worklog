@@ -3,6 +3,7 @@
 하루 업무 수집기
 
 - Claude Code 대화 기록(~/.claude/projects/*/*.jsonl)에서 세션 제목, 시각, 프롬프트 수만 뽑는다. 원문은 넣지 않는다.
+- Codex 대화 기록(~/.codex/sessions)에서 세션 제목, 시각, 프롬프트 수만 뽑는다.
 - git 저장소에서 내 커밋(저장소의 user.email 기준)을 뽑는다.
 결과 JSON을 대시보드의 [내 기록 올리기] 버튼으로 올린다.
 
@@ -30,7 +31,9 @@ def parse_args():
     p.add_argument("--repos", default=os.getcwd(), help="git 저장소 경로, 쉼표로 구분 (기본: 현재 폴더)")
     p.add_argument("--out", default="daily-log.json", help="결과 파일 (기본 daily-log.json)")
     p.add_argument("--claude-dir", default=str(Path.home() / ".claude" / "projects"), help="Claude Code 기록 폴더")
-    p.add_argument("--no-claude", action="store_true", help="대화 기록을 모으지 않음")
+    p.add_argument("--codex-dir", default=str(Path.home() / ".codex"), help="Codex 기록 폴더")
+    p.add_argument("--no-claude", action="store_true", help="Claude Code 대화 기록을 모으지 않음")
+    p.add_argument("--no-codex", action="store_true", help="Codex 대화 기록을 모으지 않음")
     p.add_argument("--no-git", action="store_true", help="커밋 기록을 모으지 않음")
     return p.parse_args()
 
@@ -87,14 +90,67 @@ def collect_claude(claude_dir: Path, since: datetime, days: dict) -> int:
                 d["first"] = min(d["first"], t)
                 d["prompts"] += 1
         topic = Path(cwd).name if cwd else file.parent.name
-        for date, d in per_day.items():
-            days.setdefault(date, {"chats": [], "commits": []})["chats"].append({
-                "time": d["first"].strftime("%H:%M"),
-                "title": title or "제목 없는 세션",
-                "topic": topic,
-                "prompts": d["prompts"],
-            })
-            count += 1
+        count += add_chats(days, per_day, title, topic, "claude")
+    return count
+
+
+def add_chats(days: dict, per_day: dict, title: str, topic: str, source: str) -> int:
+    for date, d in per_day.items():
+        days.setdefault(date, {"chats": [], "commits": []})["chats"].append({
+            "time": d["first"].strftime("%H:%M"),
+            "title": title or "제목 없는 세션",
+            "topic": topic,
+            "prompts": d["prompts"],
+            "source": source,
+        })
+    return len(per_day)
+
+
+def collect_codex(codex_dir: Path, since: datetime, days: dict) -> int:
+    """Codex 대화: sessions/**/rollout-*.jsonl 에서 사용자 턴(task_started) 시각을, session_index.jsonl 에서 제목을 읽는다."""
+    sessions = codex_dir / "sessions"
+    if not sessions.is_dir():
+        print(f"! Codex 기록 폴더가 없습니다: {sessions}", file=sys.stderr)
+        return 0
+    titles = {}
+    index = codex_dir / "session_index.jsonl"
+    if index.is_file():
+        for line in index.open(encoding="utf-8", errors="replace"):
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("id") and o.get("thread_name"):
+                titles[o["id"]] = o["thread_name"]
+    count = 0
+    for file in sessions.rglob("*.jsonl"):
+        if datetime.fromtimestamp(file.stat().st_mtime) < since:
+            continue
+        sid, cwd = "", ""
+        per_day = {}
+        with file.open(encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                p = o.get("payload") or {}
+                if o.get("type") == "session_meta":
+                    sid, cwd = p.get("id", ""), p.get("cwd", "")
+                    continue
+                if o.get("type") != "event_msg" or p.get("type") != "task_started" or not o.get("timestamp"):
+                    continue
+                try:
+                    t = to_local(o["timestamp"])
+                except ValueError:
+                    continue
+                if t < since:
+                    continue
+                d = per_day.setdefault(t.strftime("%Y-%m-%d"), {"first": t, "prompts": 0})
+                d["first"] = min(d["first"], t)
+                d["prompts"] += 1
+        topic = Path(cwd).name if cwd else "codex"
+        count += add_chats(days, per_day, titles.get(sid, ""), topic, "codex")
     return count
 
 
@@ -152,6 +208,7 @@ def main():
 
     days = {}
     n_chats = 0 if a.no_claude else collect_claude(Path(a.claude_dir), since, days)
+    n_codex = 0 if a.no_codex else collect_codex(Path(a.codex_dir), since, days)
     n_commits = 0 if a.no_git else collect_git(repos, since, days)
     for d in days.values():
         d["chats"].sort(key=lambda x: x["time"])
@@ -159,7 +216,7 @@ def main():
 
     out = {"version": 1, "generatedAt": datetime.now(timezone.utc).isoformat(), "days": dict(sorted(days.items()))}
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"✔ {n_days}일 치 수집: 대화 {n_chats}건, 커밋 {n_commits}건 → {Path(a.out).resolve()}")
+    print(f"✔ {n_days}일 치 수집: Claude 대화 {n_chats}건, Codex 대화 {n_codex}건, 커밋 {n_commits}건 → {Path(a.out).resolve()}")
     print("  대시보드에서 [내 기록 올리기]로 이 파일을 선택하세요. 올리기 전에 내용을 한 번 확인하세요.")
 
 

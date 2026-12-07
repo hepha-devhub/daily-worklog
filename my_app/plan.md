@@ -61,6 +61,7 @@ Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일�
 | 데이터 | 방법 | 주의할 점 |
 |---|---|---|
 | Claude 대화 | `collect.py`가 `~/.claude/projects/*/*.jsonl`에서 세션 제목, 시각, 프롬프트 수만 뽑는다 | Claude Code 대화만 다룬다. claude.ai 웹 대화는 공식 API가 없어 제외했다 |
+| Codex 대화 | `collect.py`가 `~/.codex/sessions/**/*.jsonl`의 `task_started` 이벤트로 시각과 프롬프트 수를, `session_index.jsonl`로 제목을 뽑는다 | 화면에서 Claude와 Codex를 배지로 구분한다 |
 | git 커밋 | `collect.py`가 `git log --numstat`으로 내 이메일의 커밋만 뽑는다 | Artifact 안에서는 로컬 git을 읽을 수 없어 PC에서 수집한다 |
 | 요약 문장 | Artifact의 `sample` 기능으로 Claude가 요약하고 db에 저장한다 | 본인 기록만 요약할 수 있다 |
 

@@ -56,6 +56,8 @@
   .legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
   .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
   .legend .l-chat::before { background: var(--chat); } .legend .l-commit::before { background: var(--commit); }
+  .src { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 4px; margin-right: 6px; border: 1px solid currentColor; }
+  .src.claude { color: #d97757; } .src.codex { color: var(--muted); }
   .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
   details { margin-top: 20px; font-size: 14px; }
   details pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 13px; }
@@ -68,7 +70,7 @@
   <header>
     <div>
       <h1>나의 하루 업무 대시보드</h1>
-      <div class="sub">Claude Code 대화 기록과 git 커밋 기록으로 정리한 하루</div>
+      <div class="sub">Claude Code · Codex 대화 기록과 git 커밋 기록으로 정리한 하루</div>
     </div>
     <div class="controls">
       <select id="personSel" aria-label="사람 선택"></select>
@@ -81,7 +83,7 @@
   <div class="status" id="status">불러오는 중…</div>
 
   <section class="kpis">
-    <div class="card kpi"><div class="label">Claude 대화</div><div class="value" id="kChats">0</div></div>
+    <div class="card kpi"><div class="label">AI 대화 (Claude · Codex)</div><div class="value" id="kChats">0</div></div>
     <div class="card kpi"><div class="label">git 커밋</div><div class="value" id="kCommits">0</div></div>
     <div class="card kpi"><div class="label">바뀐 코드 줄 수</div><div class="value" id="kLines">0</div></div>
     <div class="card kpi"><div class="label">가장 많이 다룬 주제</div><div class="value small" id="kTopic">-</div></div>
@@ -98,13 +100,13 @@
   <section class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <h2 style="margin:0">타임라인</h2>
-      <div class="legend"><span class="l-chat">Claude 대화</span><span class="l-commit">git 커밋</span></div>
+      <div class="legend"><span class="l-chat">AI 대화</span><span class="l-commit">git 커밋</span></div>
     </div>
     <ul class="timeline" id="timeline"></ul>
   </section>
 
   <section class="grid">
-    <div class="card"><h2>Claude 대화 (주제별)</h2><div id="chatPanel"></div></div>
+    <div class="card"><h2>AI 대화 (주제별)</h2><div id="chatPanel"></div></div>
     <div class="card"><h2>git 커밋 (유형별 · 저장소별)</h2><div class="bars" id="typeBars"></div><div id="commitPanel"></div></div>
   </section>
 
@@ -112,7 +114,7 @@
     <summary>내 기록을 올리는 방법</summary>
     <p>1. 수집 스크립트(<code>collector/collect.py</code>)를 내 PC에서 실행합니다. Python 3.8 이상이 필요하고, 추가로 설치할 패키지는 없습니다.</p>
     <pre>python collect.py --days 7 --repos C:\work\repo1,C:\work\repo2</pre>
-    <p>2. 만들어진 <code>daily-log.json</code>을 열어 공유해도 되는 내용인지 확인합니다. 대화는 세션 제목과 프롬프트 수만 담기고 원문은 담기지 않습니다.</p>
+    <p>2. 만들어진 <code>daily-log.json</code>을 열어 공유해도 되는 내용인지 확인합니다. 대화(Claude Code·Codex)는 세션 제목과 프롬프트 수만 담기고 원문은 담기지 않습니다.</p>
     <p>3. 위의 <b>내 기록 올리기</b> 버튼으로 파일을 올립니다. 올린 기록은 이 페이지를 볼 수 있는 팀원 모두가 볼 수 있습니다. 같은 날짜는 새 파일 내용으로 바뀝니다.</p>
   </details>
   <div class="notice" id="notice"></div>
@@ -125,7 +127,7 @@ const DEMO = {
   "2026-12-07": {
     chats: [
       { time: "09:05", title: "대시보드 기능 가능성 검토", topic: "기획", prompts: 4 },
-      { time: "09:40", title: "HTML 단일 파일 구조 설계", topic: "프론트엔드", prompts: 6 },
+      { time: "09:40", title: "HTML 단일 파일 구조 설계", topic: "프론트엔드", prompts: 6, source: "codex" },
       { time: "11:10", title: "타임라인 정렬 로직 질문", topic: "프론트엔드", prompts: 3 },
       { time: "13:30", title: "git log 포맷 옵션 정리", topic: "Git", prompts: 5 },
       { time: "16:45", title: "팀 공유 시 개인정보 주의점", topic: "기획", prompts: 2 },
@@ -177,7 +179,7 @@ function cleanDays(raw) {
     out[date] = {
       chats: (Array.isArray(d.chats) ? d.chats : []).slice(0, 200).map(c => ({
         time: String(c.time || "").slice(0, 5), title: String(c.title || "").slice(0, 120),
-        topic: String(c.topic || "기타").slice(0, 40), prompts: num(c.prompts) })),
+        topic: String(c.topic || "기타").slice(0, 40), prompts: num(c.prompts), source: c.source === "codex" ? "codex" : "claude" })),
       commits: (Array.isArray(d.commits) ? d.commits : []).slice(0, 300).map(c => ({
         time: String(c.time || "").slice(0, 5), hash: String(c.hash || "").slice(0, 12), repo: String(c.repo || "").slice(0, 60),
         type: String(c.type || "etc").slice(0, 12), message: String(c.message || "").slice(0, 200), add: num(c.add), del: num(c.del) })),
@@ -223,6 +225,8 @@ function render() {
   const add = g.reduce((s, x) => s + x.add, 0), del = g.reduce((s, x) => s + x.del, 0);
   const topics = Object.entries(groupBy(c, "topic")).sort((a, b) => b[1].length - a[1].length);
   $("kChats").textContent = c.length;
+  const nCodex = c.filter(x => x.source === "codex").length;
+  if (c.length) $("kChats").insertAdjacentHTML("beforeend", ` <span class="sub">Claude ${c.length - nCodex} · Codex ${nCodex}</span>`);
   $("kCommits").textContent = g.length;
   $("kLines").innerHTML = `<span class="add">+${add}</span> <span class="del">−${del}</span>`;
   $("kTopic").textContent = topics[0] ? `${topics[0][0]} (${topics[0][1].length}건)` : "-";
@@ -233,7 +237,9 @@ function render() {
   $("sumBtn").textContent = d.summary ? "다시 요약하기" : "AI로 요약하기";
 
   // 타임라인
-  const chatMeta = x => x.prompts ? `프롬프트 ${x.prompts}회` : "";
+  const SRC = { claude: "Claude", codex: "Codex" };
+  const srcBadge = x => `<span class="src ${x.source || "claude"}">${SRC[x.source] || "Claude"}</span>`;
+  const chatMeta = x => srcBadge(x) + (x.prompts ? `프롬프트 ${x.prompts}회` : "");
   const events = [...c.map(x => ({ ...x, kind: "chat" })), ...g.map(x => ({ ...x, kind: "commit" }))]
     .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === "chat" ? -1 : 1));
   $("timeline").innerHTML = events.length ? events.map(e => `
@@ -301,12 +307,12 @@ $("sumBtn").addEventListener("click", async () => {
   const btn = $("sumBtn"); btn.disabled = true;
   $("sumBody").textContent = "요약하는 중…";
   const lines = [
-    ...d.chats.map(c => `- [대화 ${c.time}] (${c.topic}) ${c.title}`),
+    ...d.chats.map(c => `- [${c.source === "codex" ? "Codex" : "Claude Code"} 대화 ${c.time}] (${c.topic}) ${c.title}`),
     ...d.commits.map(c => `- [커밋 ${c.time}] (${c.repo}, ${c.type}) ${c.message} (+${c.add}/-${c.del})`),
   ].join("\n");
   try {
     const r = await sample(
-      `아래는 한 개발자의 ${curDate} 업무 기록(Claude Code 대화 세션 제목과 git 커밋)이다. ` +
+      `아래는 한 개발자의 ${curDate} 업무 기록(Claude Code·Codex 대화 세션 제목과 git 커밋)이다. ` +
       `팀원에게 공유할 "오늘 한 일" 요약을 한국어로 써라. 3~5문장, 평서문, 기록에 없는 내용은 지어내지 말 것. 머리말 없이 요약만 출력.\n\n${lines}`,
       { modelTier: "quick", onText: ({ text }) => { $("sumBody").textContent = text; } });
     const days = { ...daysOf(myId), [curDate]: { ...d, summary: r.text.trim() } };
