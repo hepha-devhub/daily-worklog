@@ -33,7 +33,14 @@
   .kpi .value.small { font-size: 18px; overflow-wrap: anywhere; }
   .summary { margin-bottom: 16px; }
   .summary-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-  .summary-body { white-space: pre-wrap; font-size: 15px; line-height: 1.6; }
+  .summary-body { font-size: 15px; line-height: 1.6; }
+  .summary-body .muted { color: var(--muted); font-size: 14px; }
+  .sum-head { font-size: 17px; font-weight: 700; line-height: 1.45; margin: 0 0 12px; text-wrap: balance; }
+  .sum-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .sum-list li { display: grid; grid-template-columns: 6px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+  .sum-list li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--chat); transform: translateY(-2px); }
+  .sum-list b { font-weight: 600; }
+  .sum-stream { white-space: pre-wrap; color: var(--muted); }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
   .timeline { list-style: none; margin: 0; padding: 0; }
   .timeline li { display: grid; grid-template-columns: 56px 14px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); align-items: start; }
@@ -138,7 +145,7 @@ const DEMO = {
       { time: "14:05", hash: "c90e4b2", repo: "my_app", type: "fix", message: "같은 시간대 항목 정렬 오류 수정", add: 6, del: 3 },
       { time: "17:10", hash: "e2b6c55", repo: "team-docs", type: "docs", message: "대시보드 사용법 README 작성", add: 48, del: 2 },
     ],
-    summary: "대시보드의 기능과 구조를 검토한 뒤 기본 레이아웃과 타임라인을 구현했다. 정렬 오류를 고치고 사용법 문서를 작성했다.",
+    summary: "대시보드 기획부터 첫 화면 구현까지 마쳤다.\n- 기획: 기능 가능성 검토와 공유 시 개인정보 원칙 정리\n- 화면 구현: 기본 레이아웃과 통합 타임라인 추가\n- 버그 수정: 같은 시간대 항목 정렬 오류 해결\n- 문서: 대시보드 사용법 README 작성",
   },
   "2026-12-06": {
     chats: [
@@ -215,6 +222,29 @@ function renderDates() {
 $("personSel").addEventListener("change", e => { current = e.target.value; renderDates(); });
 $("dateSel").addEventListener("change", e => { curDate = e.target.value; render(); });
 
+/* ---------- 요약 표시: 첫 줄은 한 줄 결론, "- "로 시작하는 줄은 항목 ---------- */
+function renderSummary(text) {
+  const clean = t => t.replace(/\*\*/g, "").trim();
+  const lines = String(text).split("\n").map(clean).filter(Boolean);
+  let head = "", items = [];
+  for (const l of lines) {
+    if (/^[-•*]\s+/.test(l)) items.push(l.replace(/^[-•*]\s+/, ""));
+    else if (!head && !items.length) head = l;
+    else items.push(l);
+  }
+  // 예전 문단형 요약: 문장 단위로 나눠 항목으로 보여준다
+  if (!items.length && head) {
+    const sents = head.split(/(?<=[.다])\s+/).filter(Boolean);
+    if (sents.length > 1) { head = ""; items = sents; }
+  }
+  const item = t => {
+    const m = t.match(/^([^:：]{1,16})[:：]\s*(.+)$/);
+    return m ? `<b>${esc(m[1])}</b> · ${esc(m[2])}` : esc(t);
+  };
+  $("sumBody").innerHTML = (head ? `<p class="sum-head">${esc(head)}</p>` : "") +
+    (items.length ? `<ul class="sum-list">${items.map(t => `<li><span>${item(t)}</span></li>`).join("")}</ul>` : "");
+}
+
 /* ---------- 본문 ---------- */
 function render() {
   const d = (curDate && daysOf(current)[curDate]) || { chats: [], commits: [] };
@@ -232,7 +262,8 @@ function render() {
   $("kTopic").textContent = topics[0] ? `${topics[0][0]} (${topics[0][1].length}건)` : "-";
 
   // AI 요약
-  $("sumBody").textContent = d.summary || (c.length || g.length ? "아직 요약이 없습니다." : "이 날짜에는 기록이 없습니다.");
+  if (d.summary) renderSummary(d.summary);
+  else $("sumBody").innerHTML = `<span class="muted">${c.length || g.length ? "아직 요약이 없습니다. [AI로 요약하기]를 눌러 만들어 보세요." : "이 날짜에는 기록이 없습니다."}</span>`;
   $("sumBtn").hidden = !(sample && current === myId && (c.length || g.length));
   $("sumBtn").textContent = d.summary ? "다시 요약하기" : "AI로 요약하기";
 
@@ -305,7 +336,7 @@ $("sumBtn").addEventListener("click", async () => {
   const d = daysOf(myId)[curDate];
   if (!d || !sample) return;
   const btn = $("sumBtn"); btn.disabled = true;
-  $("sumBody").textContent = "요약하는 중…";
+  $("sumBody").innerHTML = `<span class="muted">요약하는 중…</span>`;
   const lines = [
     ...d.chats.map(c => `- [${c.source === "codex" ? "Codex" : "Claude Code"} 대화 ${c.time}] (${c.topic}) ${c.title}`),
     ...d.commits.map(c => `- [커밋 ${c.time}] (${c.repo}, ${c.type}) ${c.message} (+${c.add}/-${c.del})`),
@@ -313,15 +344,18 @@ $("sumBtn").addEventListener("click", async () => {
   try {
     const r = await sample(
       `아래는 한 개발자의 ${curDate} 업무 기록(Claude Code·Codex 대화 세션 제목과 git 커밋)이다. ` +
-      `팀원에게 공유할 "오늘 한 일" 요약을 한국어로 써라. 3~5문장, 평서문, 기록에 없는 내용은 지어내지 말 것. 머리말 없이 요약만 출력.\n\n${lines}`,
-      { modelTier: "quick", onText: ({ text }) => { $("sumBody").textContent = text; } });
+      `팀원에게 공유할 "오늘 한 일" 요약을 한국어로 써라. 기록에 없는 내용은 지어내지 말 것.\n` +
+      `아래 형식만 출력하고, 머리말과 마크다운 굵게(**)는 쓰지 말 것.\n` +
+      `첫 줄: 하루를 한 문장으로 요약한 결론 (40자 이내, "~했다"체)\n` +
+      `다음 줄부터: "- 작업 이름: 한 일" 형식의 항목 3~5개. 비슷한 대화와 커밋은 한 항목으로 묶고, 각 항목은 40자 이내. 코드 줄 수는 꼭 필요할 때만.\n\n${lines}`,
+      { modelTier: "quick", onText: ({ text }) => { $("sumBody").innerHTML = `<div class="sum-stream">${esc(text)}</div>`; } });
     const days = { ...daysOf(myId), [curDate]: { ...d, summary: r.text.trim() } };
     await saveMine(days);
     render();
   } catch (err) {
     if (err?.code === "not_granted") { sample = null; }
-    $("sumBody").textContent = d.summary || "요약하지 못했습니다. 잠시 후 다시 시도하세요.";
     render();
+    if (!d.summary) $("sumBody").innerHTML = `<span class="muted">요약하지 못했습니다. 잠시 후 다시 시도하세요.</span>`;
   } finally { btn.disabled = false; }
 });
 
