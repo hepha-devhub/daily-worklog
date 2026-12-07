@@ -1,1 +1,7 @@
 __pycache__/
+*.pyc
+
+# 로컬 전용
+.claude/
+my_dashboard/
+daily-log.json

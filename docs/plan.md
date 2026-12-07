@@ -1,4 +1,4 @@
-# 나의 하루 업무 대시보드 - 계획
+# daily-worklog 계획
 
 ## 1. 목표
 Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일을 한눈에 정리하는 대시보드를 만든다.
@@ -9,7 +9,7 @@ Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일�
 - **다음 단계**: 실제 데이터로 바꾸는 작업은 7장에 정리했다.
 
 ## 3. 기술 방식
-- HTML, CSS, JS를 `index.html` 파일 하나에 담는다.
+- `dashboard/`에 HTML(`index.html`), CSS(`style.css`), JS(`app.js`)를 나눠 담고 Artifact에 그대로 올린다. 빌드 과정은 없다.
 - 빌드 과정과 외부 라이브러리 없이 만든다. 그래야 Artifact로 바로 올릴 수 있다.
 - 더미데이터(`chats`, `commits` 배열)는 스크립트 위쪽에 따로 모아 둔다.
 - 시스템 설정을 따르는 다크 모드를 지원한다(`prefers-color-scheme`).
@@ -46,7 +46,7 @@ Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일�
 ## 6. 작업 순서
 - [x] 1단계 Explore: 가능성을 검토하고 화면 구성을 확정한다
 - [x] 2단계 Plan: 이 문서를 작성한다
-- [x] 3단계 구현: `index.html`과 더미데이터를 만든다
+- [x] 3단계 구현: 대시보드(`dashboard/`)와 더미데이터를 만든다
 - [ ] 4단계 확인: 브라우저에서 화면, 날짜 전환, 다크 모드를 확인한다
 - [ ] 5단계 공유: Claude Artifact로 올리고 팀원에게 링크를 전달한다
 
@@ -60,9 +60,9 @@ Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일�
 ```
 | 데이터 | 방법 | 주의할 점 |
 |---|---|---|
-| Claude 대화 | `collect.py`가 `~/.claude/projects/*/*.jsonl`에서 세션 제목, 시각, 프롬프트 수만 뽑는다 | Claude Code 대화만 다룬다. claude.ai 웹 대화는 공식 API가 없어 제외했다 |
-| Codex 대화 | `collect.py`가 `~/.codex/sessions/**/*.jsonl`의 `task_started` 이벤트로 시각과 프롬프트 수를, `session_index.jsonl`로 제목을 뽑는다 | 화면에서 Claude와 Codex를 배지로 구분한다 |
-| git 커밋 | `collect.py`가 `git log --numstat`으로 내 이메일의 커밋만 뽑는다 | Artifact 안에서는 로컬 git을 읽을 수 없어 PC에서 수집한다 |
+| Claude 대화 | `worklog/claude_code.py`가 `~/.claude/projects/*/*.jsonl`에서 세션 제목, 시각, 프롬프트 수만 뽑는다 | Claude Code 대화만 다룬다. claude.ai 웹 대화는 공식 API가 없어 제외했다 |
+| Codex 대화 | `worklog/codex.py`가 `~/.codex/sessions/**/*.jsonl`의 `task_started` 이벤트로 시각과 프롬프트 수를, `session_index.jsonl`로 제목을 뽑는다 | 화면에서 Claude와 Codex를 배지로 구분한다 |
+| git 커밋 | `worklog/git_log.py`가 `git log --numstat`으로 내 이메일의 커밋만 뽑는다 | Artifact 안에서는 로컬 git을 읽을 수 없어 PC에서 수집한다 |
 | 요약 문장 | Artifact의 `sample` 기능으로 Claude가 요약하고 db에 저장한다 | 본인 기록만 요약할 수 있다 |
 
 - 권한: 누구나 모든 기록을 읽을 수 있다. 쓰기는 자기 문서(`logs/{self}`)만 가능하고, 소유자는 모든 문서를 정리할 수 있다.
@@ -77,7 +77,7 @@ Claude 대화 기록과 git 커밋 기록을 바탕으로 하루 동안 한 일�
 | 낮음 (일회성 질문) | 세션 전체에서 프롬프트 1회. 화면에서는 접어서 보여준다 |
 | 추가 검토 | 직접 [검토 필요]를 눌렀거나, 막힘 신호(이해 안 됨·해결 안 됨 표현)가 2회 이상이거나, 막힘 신호로 끝난 세션 |
 
-- 막힘 신호는 `collect.py`가 PC 안에서 프롬프트 원문을 검사해 **개수만** 내보낸다.
+- 막힘 신호는 수집기(`worklog/common.py`)가 PC 안에서 프롬프트 원문을 검사해 **개수만** 내보낸다.
 - 검토 상태(`open` / `done` / `dismissed`)는 db 문서의 `reviews`에 세션 id별로 저장된다. 자동 동기화는 이 값을 건드리지 않는다.
 - AI 요약은 높음 대화를 중심으로 쓰고, 일회성 질문은 한 줄로 묶고, 추가 검토 항목을 따로 적는다.
 
