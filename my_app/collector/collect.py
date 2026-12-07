@@ -82,6 +82,56 @@ def is_human_prompt(o: dict) -> bool:
     return isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "text" for c in content)
 
 
+# "아직 이해하지 못했거나 해결되지 않은" 대화의 신호. 프롬프트 원문은 PC 안에서만 검사하고, 결과 숫자만 내보낸다.
+CONFUSED_RE = re.compile(
+    r"이해(가|를)?\s?(안|잘 안|못)|모르겠|잘 모르|헷갈|다시 설명|쉽게 설명|무슨\s?(뜻|말)|뭔\s?(뜻|말)|"
+    r"그게 뭐|뭐야\s?\?|뭐지|왜 (이렇게|그런|안)|아직도|여전히|그대로(야|네|인)|안\s?돼|안\s?됨|오류 아냐|에러(가|나)|"
+    r"don'?t (get|understand)|confus|what do you mean|still (not|doesn|fail|broken)|doesn'?t work",
+    re.IGNORECASE)
+TAG_BLOCK_RE = re.compile(r"<([a-zA-Z_-]+)[^>]*>.*?</\1>", re.DOTALL)
+
+
+def prompt_text(o: dict) -> str:
+    """Claude Code 사용자 메시지에서 사람이 쓴 글만 꺼낸다 (IDE·시스템 태그 제거)."""
+    content = (o.get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    return TAG_BLOCK_RE.sub("", content or "").strip()
+
+
+def add_session(days: dict, since: datetime, sid: str, source: str, title: str, topic: str, prompts: list) -> int:
+    """세션 하나(prompts = [(시각, 글)])를 날짜별 대화 항목으로 바꿔 넣는다.
+    우선순위 판단용으로 세션 전체의 프롬프트 수·이어진 날 수와 막힘 신호 수를 함께 담는다."""
+    if not prompts:
+        return 0
+    prompts.sort(key=lambda p: p[0])
+    all_days = sorted({t.strftime("%Y-%m-%d") for t, _ in prompts})
+    last_confused = bool(CONFUSED_RE.search(prompts[-1][1]))
+    per_day = {}
+    for t, text in prompts:
+        if t < since:
+            continue
+        d = per_day.setdefault(t.strftime("%Y-%m-%d"), {"first": t, "prompts": 0, "confused": 0})
+        d["prompts"] += 1
+        d["confused"] += 1 if CONFUSED_RE.search(text) else 0
+    last_day = all_days[-1]
+    for date, d in per_day.items():
+        days.setdefault(date, {"chats": [], "commits": []})["chats"].append({
+            "id": f"{source}:{sid}",
+            "time": d["first"].strftime("%H:%M"),
+            "title": title or "제목 없는 세션",
+            "topic": topic,
+            "source": source,
+            "prompts": d["prompts"],                       # 그날 보낸 프롬프트 수
+            "totalPrompts": len(prompts),                  # 세션 전체 프롬프트 수
+            "dayIndex": all_days.index(date) + 1,          # 세션이 이어진 지 며칠째인지
+            "activeDays": len(all_days),                   # 세션이 이어진 날 수
+            "confused": d["confused"],                     # 그날 막힘 신호가 있던 프롬프트 수
+            "endedConfused": last_confused and date == last_day,  # 막힘 신호로 끝난 세션인지
+        })
+    return len(per_day)
+
+
 def collect_claude(claude_dir: Path, since: datetime, days: dict) -> int:
     if not claude_dir.is_dir():
         print(f"! Claude 기록 폴더가 없습니다: {claude_dir}", file=sys.stderr)
@@ -90,8 +140,7 @@ def collect_claude(claude_dir: Path, since: datetime, days: dict) -> int:
     for file in claude_dir.glob("*/*.jsonl"):
         if datetime.fromtimestamp(file.stat().st_mtime) < since:
             continue
-        title, cwd = "", ""
-        per_day = {}  # date -> {"first": datetime, "prompts": n}
+        title, cwd, prompts = "", "", []
         with file.open(encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
@@ -106,29 +155,20 @@ def collect_claude(claude_dir: Path, since: datetime, days: dict) -> int:
                     continue
                 cwd = o.get("cwd") or cwd
                 try:
-                    t = to_local(o["timestamp"])
+                    prompts.append((to_local(o["timestamp"]), prompt_text(o)))
                 except ValueError:
                     continue
-                if t < since:
-                    continue
-                d = per_day.setdefault(t.strftime("%Y-%m-%d"), {"first": t, "prompts": 0})
-                d["first"] = min(d["first"], t)
-                d["prompts"] += 1
         topic = Path(cwd).name if cwd else file.parent.name
-        count += add_chats(days, per_day, title, topic, "claude")
+        count += add_session(days, since, file.stem, "claude", title, topic, prompts)
     return count
 
 
-def add_chats(days: dict, per_day: dict, title: str, topic: str, source: str) -> int:
-    for date, d in per_day.items():
-        days.setdefault(date, {"chats": [], "commits": []})["chats"].append({
-            "time": d["first"].strftime("%H:%M"),
-            "title": title or "제목 없는 세션",
-            "topic": topic,
-            "prompts": d["prompts"],
-            "source": source,
-        })
-    return len(per_day)
+def codex_request_text(p: dict) -> str:
+    """Codex 사용자 메시지에서 사람이 쓴 요청만 꺼낸다. IDE 확장은 '## My request:' 뒤에 요청을 붙인다."""
+    text = "\n".join(c.get("text", "") for c in p.get("content", []) if isinstance(c, dict))
+    if "## My request" in text:
+        return text.split("## My request", 1)[1].split("\n", 1)[-1].strip()
+    return "" if text.lstrip().startswith("<") else text.strip()
 
 
 def collect_codex(codex_dir: Path, since: datetime, days: dict) -> int:
@@ -151,8 +191,7 @@ def collect_codex(codex_dir: Path, since: datetime, days: dict) -> int:
     for file in sessions.rglob("*.jsonl"):
         if datetime.fromtimestamp(file.stat().st_mtime) < since:
             continue
-        sid, cwd = "", ""
-        per_day = {}
+        sid, cwd, prompts = "", "", []
         with file.open(encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
@@ -163,19 +202,20 @@ def collect_codex(codex_dir: Path, since: datetime, days: dict) -> int:
                 if o.get("type") == "session_meta":
                     sid, cwd = p.get("id", ""), p.get("cwd", "")
                     continue
+                # 요청 글은 task_started 직후에 오므로, 마지막으로 본 요청 글을 직전 턴에 붙인다
+                if o.get("type") == "response_item" and p.get("type") == "message" and p.get("role") == "user":
+                    text = codex_request_text(p)
+                    if text and prompts and not prompts[-1][1]:
+                        prompts[-1] = (prompts[-1][0], text)
+                    continue
                 if o.get("type") != "event_msg" or p.get("type") != "task_started" or not o.get("timestamp"):
                     continue
                 try:
-                    t = to_local(o["timestamp"])
+                    prompts.append((to_local(o["timestamp"]), ""))
                 except ValueError:
                     continue
-                if t < since:
-                    continue
-                d = per_day.setdefault(t.strftime("%Y-%m-%d"), {"first": t, "prompts": 0})
-                d["first"] = min(d["first"], t)
-                d["prompts"] += 1
         topic = Path(cwd).name if cwd else "codex"
-        count += add_chats(days, per_day, titles.get(sid, ""), topic, "codex")
+        count += add_session(days, since, sid or file.stem, "codex", titles.get(sid, ""), topic, prompts)
     return count
 
 

@@ -65,6 +65,20 @@
   .legend .l-chat::before { background: var(--chat); } .legend .l-commit::before { background: var(--commit); }
   .src { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 4px; margin-right: 6px; border: 1px solid currentColor; }
   .src.claude { color: #d97757; } .src.codex { color: var(--muted); }
+  .prio { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; }
+  .prio.high { background: light-dark(#fde68a, #5b4a12); color: light-dark(#78350f, #fde68a); }
+  .prio.mid { background: color-mix(in srgb, var(--feat) 14%, transparent); color: var(--feat); }
+  .prio.low { background: color-mix(in srgb, var(--line) 70%, transparent); color: var(--muted); }
+  .prio-sec { margin-bottom: 14px; }
+  .prio-sec > summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bottom: 6px; color: var(--muted); }
+  .item-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .timeline li.low { opacity: .55; }
+  .review { margin-bottom: 16px; background: color-mix(in srgb, var(--docs) 8%, var(--card)); border-color: color-mix(in srgb, var(--docs) 45%, var(--line)); }
+  .rv-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .rv-item:last-child { border-bottom: 0; }
+  .rv-why { font-size: 13px; color: var(--docs); font-weight: 600; }
+  .rv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.sm { min-height: 34px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
   .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
   details { margin-top: 20px; font-size: 14px; }
   details pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 13px; }
@@ -93,7 +107,15 @@
     <div class="card kpi"><div class="label">AI 대화 (Claude · Codex)</div><div class="value" id="kChats">0</div></div>
     <div class="card kpi"><div class="label">git 커밋</div><div class="value" id="kCommits">0</div></div>
     <div class="card kpi"><div class="label">바뀐 코드 줄 수</div><div class="value" id="kLines">0</div></div>
-    <div class="card kpi"><div class="label">가장 많이 다룬 주제</div><div class="value small" id="kTopic">-</div></div>
+    <div class="card kpi"><div class="label">중요 대화 · 추가 검토</div><div class="value" id="kPrio">-</div></div>
+  </section>
+
+  <section class="card review" id="reviewCard" hidden>
+    <div class="summary-h">
+      <h2 style="margin:0">추가 검토</h2>
+      <span class="sub">막힘 신호가 있었거나 직접 표시한 대화</span>
+    </div>
+    <div id="reviewList"></div>
   </section>
 
   <section class="card summary">
@@ -113,7 +135,7 @@
   </section>
 
   <section class="grid">
-    <div class="card"><h2>AI 대화 (주제별)</h2><div id="chatPanel"></div></div>
+    <div class="card"><h2>AI 대화 (우선순위별)</h2><div id="chatPanel"></div></div>
     <div class="card"><h2>git 커밋 (유형별 · 저장소별)</h2><div class="bars" id="typeBars"></div><div id="commitPanel"></div></div>
   </section>
 
@@ -133,11 +155,11 @@
 const DEMO = {
   "2026-12-07": {
     chats: [
-      { time: "09:05", title: "대시보드 기능 가능성 검토", topic: "기획", prompts: 4 },
-      { time: "09:40", title: "HTML 단일 파일 구조 설계", topic: "프론트엔드", prompts: 6, source: "codex" },
-      { time: "11:10", title: "타임라인 정렬 로직 질문", topic: "프론트엔드", prompts: 3 },
-      { time: "13:30", title: "git log 포맷 옵션 정리", topic: "Git", prompts: 5 },
-      { time: "16:45", title: "팀 공유 시 개인정보 주의점", topic: "기획", prompts: 2 },
+      { id: "d1", time: "09:05", title: "대시보드 기능 가능성 검토", topic: "기획", prompts: 4, totalPrompts: 4 },
+      { id: "d2", time: "09:40", title: "HTML 단일 파일 구조 설계", topic: "my_app", prompts: 6, totalPrompts: 14, activeDays: 2, dayIndex: 2, source: "codex" },
+      { id: "d3", time: "11:10", title: "타임라인 정렬 로직 질문", topic: "my_app", prompts: 3, totalPrompts: 3, confused: 2, endedConfused: true },
+      { id: "d4", time: "13:30", title: "git log 포맷 옵션 확인", topic: "Git", prompts: 1, totalPrompts: 1 },
+      { id: "d5", time: "16:45", title: "팀 공유 시 개인정보 주의점", topic: "기획", prompts: 1, totalPrompts: 1 },
     ],
     commits: [
       { time: "10:20", hash: "a1c3f9e", repo: "my_app", type: "feat", message: "대시보드 기본 레이아웃 추가", add: 182, del: 0 },
@@ -149,8 +171,9 @@ const DEMO = {
   },
   "2026-12-06": {
     chats: [
-      { time: "10:00", title: "API 에러 처리 패턴", topic: "백엔드", prompts: 7 },
-      { time: "14:15", title: "테스트 코드 작성 도움", topic: "테스트", prompts: 4 },
+      { id: "d6", time: "10:00", title: "API 에러 처리 패턴", topic: "api-server", prompts: 7, totalPrompts: 7 },
+      { id: "d7", time: "14:15", title: "테스트 코드 작성 도움", topic: "테스트", prompts: 4, totalPrompts: 4 },
+      { id: "d2", time: "17:20", title: "HTML 단일 파일 구조 설계", topic: "my_app", prompts: 8, totalPrompts: 14, activeDays: 2, dayIndex: 1, source: "codex" },
     ],
     commits: [
       { time: "11:30", hash: "f13a9d4", repo: "api-server", type: "fix", message: "타임아웃 시 재시도 로직 수정", add: 22, del: 9 },
@@ -186,7 +209,10 @@ function cleanDays(raw) {
     out[date] = {
       chats: (Array.isArray(d.chats) ? d.chats : []).slice(0, 200).map(c => ({
         time: String(c.time || "").slice(0, 5), title: String(c.title || "").slice(0, 120),
-        topic: String(c.topic || "기타").slice(0, 40), prompts: num(c.prompts), source: c.source === "codex" ? "codex" : "claude" })),
+        topic: String(c.topic || "기타").slice(0, 40), prompts: num(c.prompts), source: c.source === "codex" ? "codex" : "claude",
+        id: String(c.id || "").slice(0, 120), totalPrompts: Math.max(num(c.totalPrompts), num(c.prompts)),
+        activeDays: Math.max(1, num(c.activeDays)), dayIndex: Math.max(1, num(c.dayIndex)),
+        confused: num(c.confused), endedConfused: c.endedConfused === true })),
       commits: (Array.isArray(d.commits) ? d.commits : []).slice(0, 300).map(c => ({
         time: String(c.time || "").slice(0, 5), hash: String(c.hash || "").slice(0, 12), repo: String(c.repo || "").slice(0, 60),
         type: String(c.type || "etc").slice(0, 12), message: String(c.message || "").slice(0, 200), add: num(c.add), del: num(c.del) })),
@@ -195,7 +221,40 @@ function cleanDays(raw) {
   }
   return out;
 }
+const REVIEW_STATES = ["open", "done", "dismissed"];
+function cleanReviews(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw).slice(0, 500)) {
+    if (k.length <= 160 && v && REVIEW_STATES.includes(v.state)) out[k] = { state: v.state, at: String(v.at || "").slice(0, 30) };
+  }
+  return out;
+}
 const daysOf = id => id === "demo" ? DEMO : (people[id]?.days || {});
+const reviewsOf = id => id === "demo" ? {} : (people[id]?.reviews || {});
+
+/* ---------- 우선순위·추가 검토 판단 ----------
+ * 높음: 이어진 대화 — 그날 프롬프트 5회 이상, 여러 날에 걸친 세션, 또는 3회 이상이면서 관련 커밋이 있음
+ * 낮음: 일회성 질문 — 세션 전체에서 프롬프트 1회
+ * 보통: 그 밖
+ * 추가 검토: 직접 표시했거나, 막힘 신호(이해 안 됨·해결 안 됨)가 2회 이상이거나 막힘 신호로 끝난 세션 */
+const PRIO = { high: "높음", mid: "보통", low: "낮음" };
+const chatKey = x => x.id || `${x.source}:${x.title}`;
+function assess(x, commits, reviews) {
+  const related = commits.filter(g => g.repo && g.repo === x.topic).length;
+  const level = x.prompts >= 5 || x.activeDays > 1 || (x.prompts >= 3 && related) ? "high"
+    : x.totalPrompts <= 1 ? "low" : "mid";
+  const why = [];
+  if (x.activeDays > 1) why.push(`${x.activeDays}일에 걸친 대화 중 ${x.dayIndex}일째`);
+  why.push(x.totalPrompts <= 1 ? "한 번 묻고 끝남" : `프롬프트 ${x.prompts}회` + (x.totalPrompts > x.prompts ? ` (전체 ${x.totalPrompts}회)` : ""));
+  if (related) why.push(`관련 커밋 ${related}건`);
+  const state = reviews[chatKey(x)]?.state;
+  const auto = x.endedConfused || x.confused >= 2;
+  const review = state === "open" || (auto && state !== "done" && state !== "dismissed");
+  const reviewWhy = state === "open" ? "직접 표시함" : x.endedConfused ? "막힘 신호로 끝난 대화" : `막힘 신호 ${x.confused}회`;
+  return { ...x, level, why, review, auto, state, reviewWhy, key: chatKey(x) };
+}
+const assessDay = (d, reviews) => d.chats.map(x => assess(x, d.commits, reviews));
 
 /* ---------- 선택 상자 ---------- */
 async function renderPeople() {
@@ -253,13 +312,24 @@ function render() {
 
   // 요약 카드
   const add = g.reduce((s, x) => s + x.add, 0), del = g.reduce((s, x) => s + x.del, 0);
-  const topics = Object.entries(groupBy(c, "topic")).sort((a, b) => b[1].length - a[1].length);
+  const A = assessDay(d, reviewsOf(current));
+  const mine = current === myId;
+  const nHigh = A.filter(x => x.level === "high").length, rv = A.filter(x => x.review);
   $("kChats").textContent = c.length;
   const nCodex = c.filter(x => x.source === "codex").length;
   if (c.length) $("kChats").insertAdjacentHTML("beforeend", ` <span class="sub">Claude ${c.length - nCodex} · Codex ${nCodex}</span>`);
   $("kCommits").textContent = g.length;
   $("kLines").innerHTML = `<span class="add">+${add}</span> <span class="del">−${del}</span>`;
-  $("kTopic").textContent = topics[0] ? `${topics[0][0]} (${topics[0][1].length}건)` : "-";
+  $("kPrio").innerHTML = c.length ? `${nHigh}건 <span class="sub">· 검토 ${rv.length}건</span>` : "-";
+
+  // 추가 검토
+  const btn = (key, state, label) => `<button class="sm" data-rv="${esc(state)}" data-key="${esc(key)}">${label}</button>`;
+  $("reviewCard").hidden = !rv.length;
+  $("reviewList").innerHTML = rv.map(x => `
+    <div class="rv-item"><div>
+      <div class="title"><span class="prio ${x.level}">${PRIO[x.level]}</span>${esc(x.title)} <span class="sub">${esc(x.time)}</span></div>
+      <div class="meta"><span class="rv-why">${esc(x.reviewWhy)}</span> · ${esc(x.topic)} · ${esc(x.why.join(" · "))}</div>
+    </div>${mine ? `<div class="rv-btns">${btn(x.key, "done", "검토 완료")}${x.auto && x.state !== "open" ? btn(x.key, "dismissed", "해당 없음") : ""}</div>` : ""}</div>`).join("");
 
   // AI 요약
   if (d.summary) renderSummary(d.summary);
@@ -271,20 +341,28 @@ function render() {
   const SRC = { claude: "Claude", codex: "Codex" };
   const srcBadge = x => `<span class="src ${x.source || "claude"}">${SRC[x.source] || "Claude"}</span>`;
   const chatMeta = x => srcBadge(x) + (x.prompts ? `프롬프트 ${x.prompts}회` : "");
-  const events = [...c.map(x => ({ ...x, kind: "chat" })), ...g.map(x => ({ ...x, kind: "commit" }))]
+  const events = [...A.map(x => ({ ...x, kind: "chat" })), ...g.map(x => ({ ...x, kind: "commit" }))]
     .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === "chat" ? -1 : 1));
   $("timeline").innerHTML = events.length ? events.map(e => `
-    <li><span class="time">${esc(e.time)}</span><span class="dot ${e.kind}"></span><div>
+    <li class="${e.kind === "chat" && e.level === "low" ? "low" : ""}"><span class="time">${esc(e.time)}</span><span class="dot ${e.kind}"></span><div>
       ${e.kind === "chat"
-        ? `<div class="title"><span class="tag">${esc(e.topic)}</span>${esc(e.title)}</div><div class="meta">${chatMeta(e)}</div>`
+        ? `<div class="title">${e.level === "high" ? `<span class="prio high">중요</span>` : ""}<span class="tag">${esc(e.topic)}</span>${esc(e.title)}</div><div class="meta">${chatMeta(e)}${e.review ? ` · <span class="rv-why">추가 검토</span>` : ""}</div>`
         : `<div class="title">${typeBadge(e.type)}${esc(e.message)}</div><div class="meta"><span class="hash">${esc(e.hash)}</span> · ${esc(e.repo)} · <span class="add">+${e.add}</span> <span class="del">−${e.del}</span></div>`}
     </div></li>`).join("") : `<li class="empty">이 날짜에는 기록이 없습니다.</li>`;
 
   // 대화 패널
-  $("chatPanel").innerHTML = topics.length ? topics.map(([topic, items]) => `
-    <div class="group"><div class="group-h"><span class="tag">${esc(topic)}</span><span class="sub">${items.length}건</span></div>
-      ${items.map(x => `<div class="item"><div class="title">${esc(x.title)} <span class="sub">${esc(x.time)}</span></div><div class="meta">${chatMeta(x)}</div></div>`).join("")}
-    </div>`).join("") : `<div class="empty">대화 기록이 없습니다.</div>`;
+  const chatItem = x => `<div class="item"><div class="item-row"><div>
+      <div class="title"><span class="prio ${x.level}">${PRIO[x.level]}</span>${esc(x.title)} <span class="sub">${esc(x.time)}</span></div>
+      <div class="meta">${srcBadge(x)}<span class="tag">${esc(x.topic)}</span>${esc(x.why.join(" · "))}${x.review ? ` · <span class="rv-why">추가 검토</span>` : ""}</div>
+    </div>${mine ? (x.review ? btn(x.key, "done", "검토 완료") : btn(x.key, "open", "검토 필요")) : ""}</div></div>`;
+  const byLevel = lv => A.filter(x => x.level === lv).sort((a, b) => b.prompts - a.prompts);
+  const sec = (lv, title, open) => {
+    const items = byLevel(lv);
+    return items.length ? `<details class="prio-sec" ${open ? "open" : ""}><summary>${title} · ${items.length}건</summary>${items.map(chatItem).join("")}</details>` : "";
+  };
+  $("chatPanel").innerHTML = A.length
+    ? sec("high", "높음 · 이어서 깊게 다룬 대화", true) + sec("mid", "보통", true) + sec("low", "낮음 · 일회성 질문", false)
+    : `<div class="empty">대화 기록이 없습니다.</div>`;
 
   // 커밋 패널
   const byType = Object.entries(groupBy(g, "type")).sort((a, b) => b[1].length - a[1].length);
@@ -301,13 +379,23 @@ function render() {
 
 /* ---------- 저장 ---------- */
 let saving = Promise.resolve();
-function saveMine(days) {
+function saveMine(days, reviews = reviewsOf(myId)) {
   const keep = Object.keys(days).sort().reverse().slice(0, MAX_DAYS);
   const trimmed = Object.fromEntries(keep.map(k => [k, days[k]]));
-  people[myId] = { days: trimmed };
-  saving = saving.then(() => db.doc("logs/" + myId).set({ days: trimmed, updatedAt: new Date().toISOString() }));
+  people[myId] = { days: trimmed, reviews };
+  saving = saving.then(() => db.doc("logs/" + myId).set({ days: trimmed, reviews, updatedAt: new Date().toISOString() }));
   return saving;
 }
+
+/* ---------- 추가 검토 표시 ---------- */
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-rv]");
+  if (!b || current !== myId || !db) return;
+  const reviews = { ...reviewsOf(myId), [b.dataset.key]: { state: b.dataset.rv, at: new Date().toISOString() } };
+  b.disabled = true;
+  try { await saveMine(daysOf(myId), reviews); render(); }
+  catch (err) { status("저장하지 못했습니다: " + (err?.message || err), true); b.disabled = false; }
+});
 
 /* ---------- 올리기 ---------- */
 $("uploadBtn").addEventListener("click", () => $("fileIn").click());
@@ -338,7 +426,7 @@ $("sumBtn").addEventListener("click", async () => {
   const btn = $("sumBtn"); btn.disabled = true;
   $("sumBody").innerHTML = `<span class="muted">요약하는 중…</span>`;
   const lines = [
-    ...d.chats.map(c => `- [${c.source === "codex" ? "Codex" : "Claude Code"} 대화 ${c.time}] (${c.topic}) ${c.title}`),
+    ...assessDay(d, reviewsOf(myId)).map(c => `- [${c.source === "codex" ? "Codex" : "Claude Code"} 대화 ${c.time}] [우선순위 ${PRIO[c.level]}]${c.review ? " [추가 검토]" : ""} (${c.topic}) ${c.title} — ${c.why.join(", ")}`),
     ...d.commits.map(c => `- [커밋 ${c.time}] (${c.repo}, ${c.type}) ${c.message} (+${c.add}/-${c.del})`),
   ].join("\n");
   try {
@@ -347,7 +435,9 @@ $("sumBtn").addEventListener("click", async () => {
       `팀원에게 공유할 "오늘 한 일" 요약을 한국어로 써라. 기록에 없는 내용은 지어내지 말 것.\n` +
       `아래 형식만 출력하고, 머리말과 마크다운 굵게(**)는 쓰지 말 것.\n` +
       `첫 줄: 하루를 한 문장으로 요약한 결론 (40자 이내, "~했다"체)\n` +
-      `다음 줄부터: "- 작업 이름: 한 일" 형식의 항목 3~5개. 비슷한 대화와 커밋은 한 항목으로 묶고, 각 항목은 40자 이내. 코드 줄 수는 꼭 필요할 때만.\n\n${lines}`,
+      `다음 줄부터: "- 작업 이름: 한 일" 형식의 항목 3~5개. 비슷한 대화와 커밋은 한 항목으로 묶고, 각 항목은 40자 이내. 코드 줄 수는 꼭 필요할 때만.\n` +
+      `우선순위 "높음" 대화와 관련 커밋을 앞에 두고 중심으로 쓸 것. "낮음"(일회성 질문)은 따로 쓰지 말고 맨 끝에 "- 그 밖에: 일회성 질문 N건" 한 항목으로만 묶을 것.\n` +
+      `[추가 검토] 대화가 있으면 그 앞에 "- 추가 검토: 제목" 항목을 넣을 것.\n\n${lines}`,
       { modelTier: "quick", onText: ({ text }) => { $("sumBody").innerHTML = `<div class="sum-stream">${esc(text)}</div>`; } });
     const days = { ...daysOf(myId), [curDate]: { ...d, summary: r.text.trim() } };
     await saveMine(days);
@@ -371,7 +461,7 @@ renderPeople();
   db.collection("logs").onSnapshot(snap => {
     clearTimeout(timer);
     const next = {};
-    for (const doc of snap.docs) next[doc.id] = { days: cleanDays(doc.data()?.days) };
+    for (const doc of snap.docs) next[doc.id] = { days: cleanDays(doc.data()?.days), reviews: cleanReviews(doc.data()?.reviews) };
     people = next;
     if (first) {
       first = false;
